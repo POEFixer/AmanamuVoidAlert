@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8
+
+- A monster whose modifiers could not be read at first is marked after all.
+- Turning off "Also find by Amanamu's Void buff", or turning on "Only rare and unique monsters", removes the markers that no longer fit at once.
+- A monster that vanishes inside its cloud no longer turns to "Out of cloud".
+- The two label lines no longer cover each other at the top of the screen.
+- Settings that cannot be saved are named in the program log with the cause, and a power loss right after a change no longer empties them.
+
 ## 1.0.7
 
 - Built with the current plugin SDK headers (desktop 398: Path of Exile 2 1.0). Nothing changes in what the plugin does.

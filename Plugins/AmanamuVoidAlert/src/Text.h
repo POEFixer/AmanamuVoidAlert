@@ -11,7 +11,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <string>
-#include <string_view>
 
 namespace AmanamuVoid {
 

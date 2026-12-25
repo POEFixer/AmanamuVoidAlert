@@ -1,5 +1,5 @@
 // Amanamu Void Alert settings: defaults, ranges, JSON persistence and the
-// one-time migration of the upstream settings.txt. No SDK or ImGui dependency.
+// one-time migration of the original plugin's settings.txt. No SDK or ImGui dependency.
 #pragma once
 
 #include <filesystem>
@@ -27,8 +27,8 @@ struct Settings {
     bool  onlyRareOrUnique = true;
     bool  detectByBuff = true;            // also track monsters that carry a Lightless Well buff
     float maxDistance = 3500.0f;          // game distance units
-    float keepOutOfRangeSeconds = 15.0f;  // upstream "Forget after seconds"
-    float forgetVanishedSeconds = 1.25f;  // upstream "Forget missing live entity after seconds"
+    float keepOutOfRangeSeconds = 15.0f;  // since the last pass that found it within maxDistance
+    float forgetVanishedSeconds = 1.25f;  // since the game last listed the monster
 
     // When to show
     bool onlyWhenForeground = true;
@@ -68,7 +68,8 @@ std::string ToJson(const Settings& s);
 enum class LoadSource { Json, Legacy, Defaults, CorruptJson, Unreadable };
 
 LoadSource Load(const std::filesystem::path& pluginDir, Settings& out);
-bool Save(const std::filesystem::path& pluginDir, const std::string& json);
+// `error` (optional) gets the Windows error (a DWORD) when the file could not be written.
+bool Save(const std::filesystem::path& pluginDir, const std::string& json, unsigned long* error = nullptr);
 // Best effort: copies an unreadable AmanamuVoidAlert.json to
 // AmanamuVoidAlert.json.unreadable before the first save replaces it.
 void KeepUnreadableCopy(const std::filesystem::path& pluginDir);

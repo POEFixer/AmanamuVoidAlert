@@ -1,5 +1,5 @@
-// Pure 2D helpers for the off-screen arrow (no SDK, no ImGui), shared with the
-// standalone test in tests/.
+// Pure helpers of the overlay and the tracker (2D maths, ASCII search): no SDK,
+// no ImGui, so the standalone test in tests/ builds them.
 #pragma once
 
 #include <algorithm>
@@ -37,6 +37,13 @@ inline Vec2 ClampToScreenEdge(Vec2 origin, Vec2 dir, float width, float height, 
     if (std::fabs(dir.y) > 1.0e-4f) t = std::min(t, ((dir.y > 0.0f ? maxY : minY) - origin.y) / dir.y);
     if (!(t >= 0.0f) || !std::isfinite(t)) t = 0.0f;
     return Vec2{ std::clamp(origin.x + dir.x * t, minX, maxX), std::clamp(origin.y + dir.y * t, minY, maxY) };
+}
+
+// The top of a text block `height` tall that wants to start at `top`, moved so the
+// whole block keeps `pad` pixels to the screen's top and bottom. A block higher
+// than the screen starts at `pad`.
+inline float ClampBlockTop(float top, float height, float screenHeight, float pad) {
+    return std::clamp(top, pad, std::max(pad, screenHeight - height - pad));
 }
 
 // Case-insensitive ASCII search; `lowerNeedle` must already be lower case.

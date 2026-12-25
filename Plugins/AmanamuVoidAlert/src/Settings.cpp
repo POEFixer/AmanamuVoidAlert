@@ -114,8 +114,8 @@ bool ParseLegacy(const std::string& text, Settings& out) {
         const std::string_view value = line.substr(eq + 1);
         const bool b = value == "1";
         any = true;
-        // EnableOverlay is the host's Enabled checkbox now; ShowDebugWindow is
-        // session-only; ProxyDistance is no longer needed by the arrow.
+        // Left out on purpose: EnableOverlay (the host's Enabled checkbox),
+        // ShowDebugWindow (session only) and ProxyDistance (the arrow has no use for it).
         if (key == "DrawOnScreenLabels") s.drawLabels = b;
         else if (key == "DrawOffscreenArrows") s.drawArrows = b;
         else if (key == "DrawEdgeArrowForOnScreenMonsters") s.arrowWhenOnScreen = b;
@@ -193,9 +193,12 @@ void KeepUnreadableCopy(const std::filesystem::path& pluginDir) {
     ::CopyFileW(jsonPath.c_str(), aside.c_str(), FALSE);
 }
 
-bool Save(const std::filesystem::path& pluginDir, const std::string& jsonText) {
-    if (pluginDir.empty()) return false;
-    return AtomicFile::WriteAll(pluginDir / L"config" / kJsonName, jsonText);
+bool Save(const std::filesystem::path& pluginDir, const std::string& jsonText, unsigned long* error) {
+    if (pluginDir.empty()) {
+        if (error) *error = ERROR_PATH_NOT_FOUND;
+        return false;
+    }
+    return AtomicFile::WriteAll(pluginDir / L"config" / kJsonName, jsonText, error);
 }
 
 } // namespace AmanamuVoid

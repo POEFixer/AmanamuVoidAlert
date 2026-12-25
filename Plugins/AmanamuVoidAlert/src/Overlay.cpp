@@ -14,6 +14,7 @@ namespace AmanamuVoid {
 namespace {
 
 constexpr float kReferenceFont = 16.0f;   // sizes in the settings are pixels at this font size
+constexpr float kScreenPad = 4.0f;        // pixels a text keeps to the screen's edges
 
 ImU32 ToU32(const Color4& c, float alphaScale) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, std::clamp(c.a * alphaScale, 0.0f, 1.0f)));
@@ -31,9 +32,9 @@ bool Project(const PluginSDK::Context& ctx, float x, float y, float z, Vec2& out
 // Screen direction from the player to the monster. The host only projects points
 // that are on screen, so for an off-screen monster a point a short way from the
 // player towards it is projected instead (shorter steps until one is on screen).
-Vec2 DirectionTo(const PluginSDK::Context& ctx, const Tracker& tracker, Tracked& t, Vec2 origin, bool haveOrigin,
-                 bool bodyVisible, Vec2 body) {
-    if (bodyVisible && haveOrigin) {
+Vec2 DirectionTo(const PluginSDK::Context& ctx, const Tracker& tracker, Tracked& t, Vec2 origin, bool bodyVisible,
+                 Vec2 body) {
+    if (bodyVisible) {
         const Vec2 d{ body.x - origin.x, body.y - origin.y };
         if (Length(d) > 2.0f) {
             t.lastDirection = Normalize(d);
@@ -41,7 +42,7 @@ Vec2 DirectionTo(const PluginSDK::Context& ctx, const Tracker& tracker, Tracked&
             return t.lastDirection;
         }
     }
-    if (tracker.HasPlayer() && haveOrigin) {
+    if (tracker.HasPlayer()) {
         const PluginSDK::Entity& p = tracker.Player();
         const Vec2 world{ t.x - p.WorldX, t.y - p.WorldY };
         const float dist = Length(world);
@@ -75,25 +76,25 @@ void DrawArrow(ImDrawList* dl, Vec2 pos, Vec2 dir, float size, ImU32 color, ImU3
     dl->AddTriangle(tip, l, r, edge, std::max(1.0f, size * 0.09f), ImDrawFlags_StrokeCenter);
 }
 
-// Text centred on `center`, kept fully on screen.
-void CenteredText(ImDrawList* dl, float fontSize, Vec2 center, float w, float h, ImU32 color, const char* text) {
-    const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
-    float x = center.x - size.x * 0.5f;
-    float y = center.y - size.y * 0.5f;
-    x = std::clamp(x, 4.0f, std::max(4.0f, w - size.x - 4.0f));
-    y = std::clamp(y, 4.0f, std::max(4.0f, h - size.y - 4.0f));
-    PluginUi::TextOutlined(dl, nullptr, fontSize, ImVec2(x, y), color, text);
+ImVec2 TextSize(float fontSize, const char* text) {
+    return ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
+}
+
+// One line of text `size` large with its top at `top`, centred on `centreX` and moved
+// sideways when it would leave the screen. The caller keeps the top on screen
+// (ClampBlockTop, once for all lines of a block).
+void TextLine(ImDrawList* dl, float fontSize, float centreX, float top, ImVec2 size, float w, ImU32 color,
+              const char* text) {
+    const float x = std::clamp(centreX - size.x * 0.5f, kScreenPad, std::max(kScreenPad, w - size.x - kScreenPad));
+    PluginUi::TextOutlined(dl, nullptr, fontSize, ImVec2(x, top), color, text);
 }
 
 } // namespace
 
 void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& tracker, OverlayStats& stats) {
     const auto t0 = std::chrono::steady_clock::now();
-    stats.drawn = 0;
-    if (tracker.Suppressed() || tracker.Monsters().empty()) {
-        stats.lastFrameUs = 0.0;
-        return;
-    }
+    stats = OverlayStats{};
+    if (tracker.Suppressed() || tracker.Monsters().empty()) return;
     const PluginSDK::ScreenSize screen = ctx.Game.GetScreenSize();
     const float w = screen.Width, h = screen.Height;
     if (!(w > 0.0f) || !(h > 0.0f)) return;
@@ -106,7 +107,6 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
     const ImU32 edge = IM_COL32(0, 0, 0, static_cast<int>(200.0f * opacity));
 
     Vec2 origin{ w * 0.5f, h * 0.5f };
-    bool haveOrigin = true;
     if (tracker.HasPlayer()) {
         const PluginSDK::Entity& p = tracker.Player();
         Vec2 ps;
@@ -134,25 +134,27 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
                 const std::string line2 =
                     std::string(t.insideCloud ? I18n::Tr("overlay_in_cloud") : I18n::Tr("overlay_out_of_cloud")) + dist;
                 const char* line1 = I18n::Tr("marker_title");
-                const ImVec2 s1 = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, line1);
-                const ImVec2 s2 = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, line2.c_str());
-                const float bottom = c.y - s.labelOffset * k;
-                CenteredText(dl, fontSize, Vec2{ c.x, bottom - s2.y - s1.y * 0.5f }, w, h, color, line1);
-                CenteredText(dl, fontSize, Vec2{ c.x, bottom - s2.y * 0.5f }, w, h, color, line2.c_str());
+                const ImVec2 s1 = TextSize(fontSize, line1);
+                const ImVec2 s2 = TextSize(fontSize, line2.c_str());
+                const float height = s1.y + s2.y;
+                const float top = ClampBlockTop(c.y - s.labelOffset * k - height, height, h, kScreenPad);
+                TextLine(dl, fontSize, c.x, top, s1, w, color, line1);
+                TextLine(dl, fontSize, c.x, top + s1.y, s2, w, color, line2.c_str());
             }
         }
 
         if (s.drawArrows && (!visible || s.arrowWhenOnScreen)) {
-            const Vec2 dir = DirectionTo(ctx, tracker, t, origin, haveOrigin, visible, body);
+            const Vec2 dir = DirectionTo(ctx, tracker, t, origin, visible, body);
             const float size = 18.0f * k;
             const Vec2 pos = ClampToScreenEdge(origin, dir, w, h, std::max(s.arrowEdgeMargin * k, size * 1.5f));
             DrawArrow(dl, Vec2{ std::floor(pos.x + 0.5f), std::floor(pos.y + 0.5f) }, dir, size, color, edge);
 
             const std::string text = std::string(t.insideCloud ? I18n::Tr("overlay_arrow_in_cloud")
                                                                : I18n::Tr("overlay_arrow_out_of_cloud")) + dist;
-            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text.c_str());
+            const ImVec2 ts = TextSize(fontSize, text.c_str());
             const float back = size * 1.1f + std::max(ts.x, ts.y) * 0.55f;
-            CenteredText(dl, fontSize, Vec2{ pos.x - dir.x * back, pos.y - dir.y * back }, w, h, color, text.c_str());
+            const float top = ClampBlockTop(pos.y - dir.y * back - ts.y * 0.5f, ts.y, h, kScreenPad);
+            TextLine(dl, fontSize, pos.x - dir.x * back, top, ts, w, color, text.c_str());
             if (!visible) ++stats.drawn;
         }
     }

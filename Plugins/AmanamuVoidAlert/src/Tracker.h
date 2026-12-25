@@ -2,9 +2,11 @@
 //
 // Detection runs as passes over the monster list (filtered before the SDK copies
 // any strings), spread over frames within a time budget. A monster's mods never
-// change, so they are read once per monster and remembered for the area. Only
-// the few tracked monsters are refreshed every frame (position, life) and their
-// buffs every 100 ms (inside or outside their cloud).
+// change, so once read they are remembered while every pass still finds it a
+// living candidate; a pass without it forgets them, and they are read again when
+// it comes back. Only the tracked monsters (the nearest 24) are refreshed every
+// frame (position, life) and their buffs every 100 ms (inside or outside their
+// cloud).
 #pragma once
 
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
@@ -25,6 +27,7 @@ struct Tracked {
     uintptr_t buffsAddress = 0;
     std::string path;
 
+    int  rarity = 0;                 // 0 normal, 1 magic, 2 rare, 3 unique
     bool byMod = false;
     bool byBuff = false;
     bool insideCloud = false;
@@ -73,7 +76,8 @@ private:
     struct Known {
         uintptr_t address = 0;
         uint32_t  pass = 0;
-        bool      modsChecked = false;
+        bool      modsFound = false;
+        int       modReads = 0;
         bool      hasMod = false;
         double    nextBuffCheck = 0.0;
         std::vector<std::string> debugMods;
@@ -85,7 +89,7 @@ private:
         std::vector<std::string> relevant;
     };
 
-    void BeginPass(const PluginSDK::Context& ctx, const Settings& s, double now);
+    void BeginPass(const PluginSDK::Context& ctx, double now);
     void Process(const PluginSDK::Context& ctx, const Settings& s, const PluginSDK::Entity& e, double now);
     void RefreshTracked(const PluginSDK::Context& ctx, const Settings& s, double now);
     BuffResult ReadBuffs(const PluginSDK::Context& ctx, uintptr_t buffsAddr);

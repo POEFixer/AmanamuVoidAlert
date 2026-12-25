@@ -24,6 +24,9 @@ constexpr double kBuffRecheckSeconds = 1.0;     // an untracked monster's buffs
 constexpr double kTrackedBuffSeconds = 0.10;    // a tracked monster's buffs
 constexpr auto   kFrameBudget = std::chrono::microseconds(1500);
 constexpr size_t kMaxTracked = 24;
+constexpr int    kRarityNormal = 0;
+constexpr int    kRarityRare = 2;
+constexpr int    kMaxModReads = 5;               // attempts while a monster's mods are not readable yet
 constexpr size_t kMaxDebugLines = 8;
 
 bool Has(const std::string& hay, const char* lowerNeedle) {
@@ -70,7 +73,7 @@ Tracked* Tracker::Find(uint32_t id) {
 }
 
 void Tracker::Tick(const PluginSDK::Context& ctx, const Settings& s, double now) {
-    if (!m_Active && now >= m_NextScan) BeginPass(ctx, s, now);
+    if (!m_Active && now >= m_NextScan) BeginPass(ctx, now);
 
     if (m_Active) {
         const auto start = Clock::now();
@@ -105,8 +108,7 @@ void Tracker::Tick(const PluginSDK::Context& ctx, const Settings& s, double now)
     RefreshTracked(ctx, s, now);
 }
 
-void Tracker::BeginPass(const PluginSDK::Context& ctx, const Settings& s, double now) {
-    (void)s;
+void Tracker::BeginPass(const PluginSDK::Context& ctx, double now) {
     m_NextScan = now + kPassIntervalSeconds;
     // Towns and hideouts: a cheap flag read instead of an entity list.
     if (ctx.Game.IsTownOrHideout()) {
@@ -170,7 +172,7 @@ Tracker::BuffResult Tracker::ReadBuffs(const PluginSDK::Context& ctx, uintptr_t 
 void Tracker::Process(const PluginSDK::Context& ctx, const Settings& s, const PluginSDK::Entity& e, double now) {
     if (!e.IsValid || e.Address == 0) return;
     if (e.EntityState == PluginSDK::EntityState::MonsterFriendly || IsDead(e)) return;
-    if (s.onlyRareOrUnique && e.Rarity < 2) return;
+    if (s.onlyRareOrUnique && e.Rarity < kRarityRare) return;
     if (!e.Components.HasBuffs() && !e.Components.HasOMP()) return;
 
     auto [it, inserted] = m_Known.try_emplace(e.Id);
@@ -182,10 +184,16 @@ void Tracker::Process(const PluginSDK::Context& ctx, const Settings& s, const Pl
     const float distance = Distance2D(e.WorldX, e.WorldY, m_PassPlayerX, m_PassPlayerY);
     if (distance > s.maxDistance) return;
 
-    if (!known.modsChecked && e.Components.HasOMP()) {
+    // A magic, rare or unique monster always has mods, so an empty list says that a
+    // monster which just appeared was not readable yet: read it again next pass. Its
+    // rarity may read as normal until then, so the limit follows the rarity it has now.
+    bool modsRead = false;
+    if (!known.modsFound && known.modReads < (e.Rarity <= kRarityNormal ? 1 : kMaxModReads) && e.Components.HasOMP()) {
         ++m_PassModReads;
-        known.modsChecked = true;
-        for (const PluginSDK::MonsterMod& mod : ctx.Components.EnumerateMonsterMods(e.Components.OMP)) {
+        ++known.modReads;
+        const std::vector<PluginSDK::MonsterMod> mods = ctx.Components.EnumerateMonsterMods(e.Components.OMP);
+        modsRead = known.modsFound = !mods.empty();
+        for (const PluginSDK::MonsterMod& mod : mods) {
             const bool match = mod.Id == kModId || mod.Metadata == kModMetadata || mod.Hash32 == kModHash32;
             known.hasMod |= match;
             if ((match || IsRelevantText(mod.Id) || IsRelevantText(mod.Metadata)) &&
@@ -206,16 +214,30 @@ void Tracker::Process(const PluginSDK::Context& ctx, const Settings& s, const Pl
     }
 
     BuffResult br;
-    if (!t && e.Components.HasBuffs() && (known.hasMod || (s.detectByBuff && now >= known.nextBuffCheck))) {
-        known.nextBuffCheck = now + kBuffRecheckSeconds;
-        br = ReadBuffs(ctx, e.Components.Buffs);
-    }
-    const bool detected = known.hasMod || (s.detectByBuff && br.lightless);
-    if (!t && !detected) return;
-
     if (!t) {
-        m_Tracked.emplace_back();
-        t = &m_Tracked.back();
+        if (!known.hasMod && !(s.detectByBuff && now >= known.nextBuffCheck)) return;
+
+        // The nearest kMaxTracked are followed. A farther monster is turned away before
+        // its buffs are read, so a crowd costs nothing on the passes that follow.
+        Tracked* farthest = nullptr;
+        if (m_Tracked.size() >= kMaxTracked) {
+            farthest = &*std::max_element(m_Tracked.begin(), m_Tracked.end(), [](const Tracked& a, const Tracked& b) {
+                return a.distance < b.distance;
+            });
+            if (!(distance < farthest->distance)) return;
+        }
+        if (e.Components.HasBuffs()) {
+            known.nextBuffCheck = now + kBuffRecheckSeconds;
+            br = ReadBuffs(ctx, e.Components.Buffs);
+        }
+        if (!known.hasMod && !br.lightless) return;
+
+        if (farthest) {
+            *farthest = Tracked{};
+            t = farthest;
+        } else {
+            t = &m_Tracked.emplace_back();
+        }
         t->id = e.Id;
         t->path = Narrow(e.Path);
         t->debugMods = known.debugMods;
@@ -226,8 +248,11 @@ void Tracker::Process(const PluginSDK::Context& ctx, const Settings& s, const Pl
                           known.hasMod ? "monster mod" : "Lightless Well buff", t->path.c_str());
             ctx.Log.Info(msg);
         }
+    } else if (modsRead) {
+        t->debugMods = known.debugMods;   // found by its buff before its mods could be read
     }
     t->address = e.Address;
+    t->rarity = e.Rarity;
     t->buffsAddress = e.Components.Buffs;
     t->x = e.WorldX;
     t->y = e.WorldY;
@@ -250,8 +275,9 @@ void Tracker::RefreshTracked(const PluginSDK::Context& ctx, const Settings& s, d
     m_HasPlayer = m_Player.Address != 0;
 
     for (Tracked& t : m_Tracked) {
-        std::optional<PluginSDK::Entity> live = ctx.Entities.FindById(t.id);
-        if (live && live->IsValid && live->Address == t.address) {
+        const std::optional<PluginSDK::Entity> live = ctx.Entities.FindById(t.id);
+        const bool listed = live && live->IsValid && live->Address == t.address;
+        if (listed) {
             if (IsDead(*live)) {
                 t.lastLive = -1.0e9;   // pruned below
                 continue;
@@ -263,7 +289,9 @@ void Tracker::RefreshTracked(const PluginSDK::Context& ctx, const Settings& s, d
             t.lastLive = now;
             t.buffsAddress = live->Components.Buffs;
         }
-        if (t.buffsAddress && now >= t.nextBuffRefresh && now - t.lastLive < 0.05) {
+        // Only while the game lists it: the buffs address of a monster that is gone may
+        // hold anything, and its marker keeps the last state read.
+        if (listed && t.buffsAddress && now >= t.nextBuffRefresh) {
             t.nextBuffRefresh = now + kTrackedBuffSeconds;
             BuffResult br = ReadBuffs(ctx, t.buffsAddress);
             t.insideCloud = br.inside;
@@ -274,14 +302,10 @@ void Tracker::RefreshTracked(const PluginSDK::Context& ctx, const Settings& s, d
     }
 
     m_Tracked.erase(std::remove_if(m_Tracked.begin(), m_Tracked.end(), [&](const Tracked& t) {
+        // The detection options may have changed since it was found.
+        if ((s.onlyRareOrUnique && t.rarity < kRarityRare) || (!s.detectByBuff && !t.byMod)) return true;
         return now - t.lastInRange > s.keepOutOfRangeSeconds || now - t.lastLive > s.forgetVanishedSeconds;
     }), m_Tracked.end());
-
-    if (m_Tracked.size() > kMaxTracked) {
-        std::sort(m_Tracked.begin(), m_Tracked.end(),
-                  [](const Tracked& a, const Tracked& b) { return a.distance < b.distance; });
-        m_Tracked.resize(kMaxTracked);
-    }
 }
 
 } // namespace AmanamuVoid
