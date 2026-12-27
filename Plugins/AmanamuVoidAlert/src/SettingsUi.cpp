@@ -5,7 +5,9 @@
 #include "../../../POEFixer/plugin_sdk/PluginUi.h"
 #include "../../../POEFixer/imgui/IconsFontAwesome6.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace AmanamuVoid {
@@ -22,19 +24,25 @@ bool PercentSlider(const char* id, float& v, int minPct, int maxPct) {
     return true;
 }
 
-// Swatch row with a sample of the in-game label: the overlay's outlined text on
-// a small dark in-game panel, so the colour reads the same on light and dark
-// themes as it will over the game.
-bool ColorRow(const PluginUi::LabelColumn& col, const char* label, const char* id, Color4& c, const char* tip) {
+// Swatch row with a sample of the in-game label, the name of `kind`: the overlay's
+// outlined text on a small dark in-game panel, so the colour reads the same on light
+// and dark themes as it will over the game.
+bool ColorRow(const PluginUi::LabelColumn& col, const char* label, const char* id, Color4& c, Kind kind,
+              const char* tip) {
     col.RowNoWidth(label);
     ImVec4 v(c.r, c.g, c.b, c.a);
     const bool changed = PluginUi::Swatch(id, v);
     Tip(tip);
     if (changed) c = Color4{ v.x, v.y, v.z, v.w };
     ImGui::SameLine();
-    const char* sample = I18n::Tr("marker_title");
-    const ImVec2 text = ImGui::CalcTextSize(sample);
     const float padX = ImGui::GetStyle().FramePadding.x;
+    char sample[PluginUi::detail::kLabelBytes];
+    PluginUi::detail::JoinLabel(sample, sizeof(sample), { KindName(kind) }, nullptr);
+    // A name too long for the row ends in "..." instead of running out of the card.
+    const float room = ImGui::GetContentRegionAvail().x - padX * 2.0f;
+    if (ImGui::CalcTextSize(sample).x > room)
+        PluginUi::detail::CutToWidth(sample, sizeof(sample), sample + std::strlen(sample), room);
+    const ImVec2 text = ImGui::CalcTextSize(sample);
     const ImVec2 size(text.x + padX * 2.0f, ImGui::GetFrameHeight());
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::Dummy(size);
@@ -47,6 +55,65 @@ bool ColorRow(const PluginUi::LabelColumn& col, const char* label, const char* i
     return changed;
 }
 
+// A group of modifiers: its title, "All" and "None" at the end of the line, and a checkbox per
+// modifier in as many columns as fit, every column as wide as the widest name of the card.
+bool KindGroup(Settings& s, const char* title, const char* id, size_t first, size_t last, float cellWidth) {
+    ImGui::PushID(id);
+    KindSet group = 0;
+    for (size_t i = first; i < last; ++i) group |= Bit(static_cast<Kind>(i));
+    const KindSet before = s.alertFor;
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(title);
+    const char* all = I18n::TrId("alert_all");
+    const char* none = I18n::TrId("alert_none");
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SameLine();
+    PluginUi::AlignRight(PluginUi::ButtonWidth(all) + spacing + PluginUi::ButtonWidth(none));
+    if (PluginUi::SubtleButton(all)) s.alertFor |= group;
+    ImGui::SameLine();
+    if (PluginUi::SubtleButton(none)) s.alertFor &= ~group;
+
+    const float x0 = ImGui::GetCursorPosX();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const size_t columns = static_cast<size_t>(std::clamp((avail + spacing) / (cellWidth + spacing), 1.0f, 3.0f));
+    for (size_t i = first; i < last; ++i) {
+        const Kind kind = static_cast<Kind>(i);
+        const size_t column = (i - first) % columns;
+        if (column > 0) {
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(x0 + static_cast<float>(column) * (cellWidth + spacing));
+        }
+        bool on = s.AlertsFor(kind);
+        if (PluginUi::Check(KindName(kind), SettingsKey(kind), &on)) s.alertFor ^= Bit(kind);
+    }
+    ImGui::PopID();
+    return s.alertFor != before;
+}
+
+bool DrawSectionAlertFor(Settings& s) {
+    bool changed = false;
+    PluginUi::BeginCard("###av_card_kinds");
+    PluginUi::Heading(ICON_FA_LIST_CHECK, I18n::Tr("alert_heading"), I18n::Tr("alert_help"));
+    float widest = 0.0f;
+    for (size_t i = 0; i < kKindCount; ++i)
+        widest = std::max(widest, ImGui::CalcTextSize(KindName(static_cast<Kind>(i))).x);
+    const float cell = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + widest;
+    changed |= KindGroup(s, I18n::Tr("alert_lichborn"), "lichborn", 0, kLichbornCount, cell);
+    ImGui::Spacing();
+    changed |= KindGroup(s, I18n::Tr("alert_abyssal"), "abyssal", kLichbornCount, kKindCount, cell);
+    if (s.alertFor == 0) {
+        ImGui::Spacing();
+        ImGui::PushStyleColor(ImGuiCol_Text, PluginUi::Colors().Warning);
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(I18n::Tr("alert_nothing"));
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+    PluginUi::EndCard();
+    return changed;
+}
+
 bool DrawSectionDetection(Settings& s) {
     bool changed = false;
     PluginUi::BeginCard("###av_card_detect");
@@ -54,8 +121,10 @@ bool DrawSectionDetection(Settings& s) {
 
     changed |= PluginUi::Check(I18n::Tr("detection_only_rare"), "av_rare", &s.onlyRareOrUnique,
         I18n::Tr("detection_only_rare_tip"));
+    ImGui::BeginDisabled(!s.AlertsFor(Kind::AmanamusVoid));
     changed |= PluginUi::Check(I18n::Tr("detection_by_buff"), "av_bybuff", &s.detectByBuff,
         I18n::Tr("detection_by_buff_tip"));
+    ImGui::EndDisabled();
 
     ImGui::Spacing();
     const char* range = I18n::Tr("detection_range");
@@ -93,8 +162,7 @@ bool DrawSectionMarker(Settings& s) {
     PluginUi::Heading(ICON_FA_BULLSEYE, I18n::Tr("marker_heading"));
 
     changed |= PluginUi::Check(I18n::Tr("marker_ring"), "av_ring", &s.drawCircle, I18n::Tr("marker_ring_tip"));
-    const std::string labelTip = I18n::TrF("marker_label_tip", { { "label", I18n::Tr("marker_title") } });
-    changed |= PluginUi::Check(I18n::Tr("marker_label"), "av_label", &s.drawLabels, labelTip.c_str());
+    changed |= PluginUi::Check(I18n::Tr("marker_label"), "av_label", &s.drawLabels, I18n::Tr("marker_label_tip"));
     changed |= PluginUi::Check(I18n::Tr("marker_distance"), "av_dist", &s.showDistance,
         I18n::Tr("marker_distance_tip"));
 
@@ -142,11 +210,20 @@ bool DrawSectionLook(Settings& s) {
     PluginUi::Heading(ICON_FA_PALETTE, I18n::Tr("look_heading"));
     const char* inside = I18n::Tr("look_inside");
     const char* outside = I18n::Tr("look_outside");
+    const char* lichborn = I18n::Tr("alert_lichborn");
+    const char* abyssal = I18n::Tr("alert_abyssal");
     const char* scale = I18n::Tr("look_scale");
     const char* opacity = I18n::Tr("look_opacity");
-    const PluginUi::LabelColumn col{ inside, outside, scale, opacity };
-    changed |= ColorRow(col, inside, "###av_col_in", s.insideColor, I18n::Tr("look_inside_tip"));
-    changed |= ColorRow(col, outside, "###av_col_out", s.outsideColor, I18n::Tr("look_outside_tip"));
+    const PluginUi::LabelColumn col{ inside, outside, lichborn, abyssal, scale, opacity };
+    changed |= ColorRow(col, inside, "###av_col_in", s.insideColor, Kind::AmanamusVoid, I18n::Tr("look_inside_tip"));
+    changed |= ColorRow(col, outside, "###av_col_out", s.outsideColor, Kind::AmanamusVoid,
+        I18n::Tr("look_outside_tip"));
+    changed |= ColorRow(col, lichborn, "###av_col_kurgal", s.kurgalColor, Kind::KurgalsLastGasp,
+        I18n::Tr("look_modifier_tip"));
+    changed |= ColorRow(col, "", "###av_col_ulaman", s.ulamanColor, Kind::UlamansLegion,
+        I18n::Tr("look_modifier_tip"));
+    changed |= ColorRow(col, abyssal, "###av_col_abyssal", s.abyssalColor, Kind::KulemaksDesecration,
+        I18n::Tr("look_abyssal_tip"));
     col.Row(scale);
     changed |= PercentSlider("###av_scale", s.scale, static_cast<int>(Limits::kScaleMin * 100.0f),
                              static_cast<int>(Limits::kScaleMax * 100.0f));
@@ -161,6 +238,9 @@ bool DrawSectionLook(Settings& s) {
         const Settings d;
         s.insideColor = d.insideColor;
         s.outsideColor = d.outsideColor;
+        s.kurgalColor = d.kurgalColor;
+        s.ulamanColor = d.ulamanColor;
+        s.abyssalColor = d.abyssalColor;
         s.scale = d.scale;
         s.opacity = d.opacity;
         changed = true;
@@ -204,6 +284,8 @@ bool DrawSettingsPanel(PanelContext& pc) {
         ImGui::Spacing();
     }
     bool changed = false;
+    changed |= DrawSectionAlertFor(pc.settings);
+    ImGui::Spacing();
     changed |= DrawSectionDetection(pc.settings);
     ImGui::Spacing();
     changed |= DrawSectionVisibility(pc.settings);

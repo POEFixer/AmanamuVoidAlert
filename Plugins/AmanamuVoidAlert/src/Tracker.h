@@ -1,12 +1,13 @@
-// Finds Amanamu (Lightless Well) monsters and follows them.
+// Finds the monsters with the chosen abyss modifiers (Kinds.h) and follows them.
 //
 // Detection runs as passes over the monster list (filtered before the SDK copies
-// any strings), spread over frames within a time budget. A monster's mods never
-// change, so once read they are remembered while every pass still finds it a
-// living candidate; a pass without it forgets them, and they are read again when
-// it comes back. Only the tracked monsters (the nearest 24) are refreshed every
-// frame (position, life) and their buffs every 100 ms (inside or outside their
-// cloud).
+// any strings), spread over frames within a time budget. A monster's mods are
+// remembered while every pass still finds it a living candidate. Those of a rare
+// one are read again every second: an abyss monster can take over modifiers of
+// monsters killed near its pit. Only the tracked monsters (at most 24: those with a
+// Lichborn modifier first, then the nearest) are refreshed every frame (position,
+// life), and the buffs of those with Amanamu's Void every 100 ms (inside or outside
+// their cloud).
 #pragma once
 
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
@@ -28,9 +29,9 @@ struct Tracked {
     std::string path;
 
     int  rarity = 0;                 // 0 normal, 1 magic, 2 rare, 3 unique
-    bool byMod = false;
-    bool byBuff = false;
-    bool insideCloud = false;
+    KindSet mods = 0;                // the kinds among its modifiers, switched on or not
+    bool byBuff = false;             // carried the Amanamu's Void buff
+    bool insideCloud = false;        // Amanamu's Void only
 
     float x = 0.0f, y = 0.0f, z = 0.0f;
     float height = 80.0f;            // model height (world units)
@@ -78,7 +79,8 @@ private:
         uint32_t  pass = 0;
         bool      modsFound = false;
         int       modReads = 0;
-        bool      hasMod = false;
+        double    nextModRead = 0.0;
+        KindSet   mods = 0;
         double    nextBuffCheck = 0.0;
         std::vector<std::string> debugMods;
     };

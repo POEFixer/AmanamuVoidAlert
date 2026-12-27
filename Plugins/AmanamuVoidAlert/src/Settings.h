@@ -2,6 +2,8 @@
 // one-time migration of the original plugin's settings.txt. No SDK or ImGui dependency.
 #pragma once
 
+#include "Kinds.h"
+
 #include <filesystem>
 #include <string>
 
@@ -23,9 +25,12 @@ constexpr float kOpacityMin = 0.2f,      kOpacityMax = 1.0f;
 }
 
 struct Settings {
+    // The modifiers a monster is marked for. An unknown bit is never set (Clamp).
+    KindSet alertFor = kAllKinds;
+
     // Detection
     bool  onlyRareOrUnique = true;
-    bool  detectByBuff = true;            // also track monsters that carry a Lightless Well buff
+    bool  detectByBuff = true;            // Amanamu's Void also by its buff
     float maxDistance = 3500.0f;          // game distance units
     float keepOutOfRangeSeconds = 15.0f;  // since the last pass that found it within maxDistance
     float forgetVanishedSeconds = 1.25f;  // since the game last listed the monster
@@ -47,13 +52,40 @@ struct Settings {
     float arrowEdgeMargin = 95.0f;        // pixels from the screen edge
 
     // Look
-    Color4 insideColor{ 0.71f, 0.31f, 1.00f, 1.0f };   // in its cloud
-    Color4 outsideColor{ 0.31f, 1.00f, 0.47f, 1.0f };  // left its cloud
+    Color4 insideColor{ 0.71f, 0.31f, 1.00f, 1.0f };   // Amanamu's Void, in its cloud
+    Color4 outsideColor{ 0.31f, 1.00f, 0.47f, 1.0f };  // Amanamu's Void, left its cloud
+    Color4 kurgalColor{ 0.31f, 0.78f, 1.00f, 1.0f };
+    Color4 ulamanColor{ 1.00f, 0.43f, 0.35f, 1.0f };
+    Color4 abyssalColor{ 1.00f, 0.82f, 0.31f, 1.0f };  // every Abyssal modifier
     float  scale = 1.0f;
     float  opacity = 1.0f;
 
     // Diagnostics
     bool logDetections = false;
+
+    bool AlertsFor(Kind kind) const { return (alertFor & Bit(kind)) != 0; }
+    // The kinds a monster is marked for, 0 for none. `mods` are the kinds among its modifiers.
+    // `voidBuff` says that it carries the Amanamu's Void buff: that stands for the modifier only
+    // when none of its own is an abyss one, since any monster in the cloud can carry it.
+    KindSet Shown(KindSet mods, bool voidBuff) const {
+        if (mods == 0 && voidBuff && detectByBuff) mods = Bit(Kind::AmanamusVoid);
+        return mods & alertFor;
+    }
+    // Whether the buffs of a monster with these modifiers can change what is shown.
+    bool NeedsBuffs(KindSet mods) const {
+        return AlertsFor(Kind::AmanamusVoid) &&
+               ((mods & Bit(Kind::AmanamusVoid)) != 0 || (mods == 0 && detectByBuff));
+    }
+
+    // The colour a kind is marked in; only Amanamu's Void has two.
+    const Color4& ColorFor(Kind kind, bool insideCloud) const {
+        switch (kind) {
+        case Kind::AmanamusVoid:    return insideCloud ? insideColor : outsideColor;
+        case Kind::KurgalsLastGasp: return kurgalColor;
+        case Kind::UlamansLegion:   return ulamanColor;
+        default:                    return abyssalColor;
+        }
+    }
 
     void Clamp();
 };

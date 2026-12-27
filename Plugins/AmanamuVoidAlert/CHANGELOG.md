@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9
+
+- Choose which rare monsters are marked: "Alert for" lists every abyss modifier, the three Lichborn ones (Amanamu's Void, Kurgal's Last Gasp, Ulaman's Legion) and the fourteen Abyssal ones. All are ticked at first.
+- Works at abysses, inside the Abyssal Depths, and on maps whose modifier gives every rare monster an Abyssal modifier.
+- A monster that gains one of these modifiers later is marked within about a second.
+- The label names every ticked modifier of the monster, as the game writes them. Kurgal's Last Gasp, Ulaman's Legion and the Abyssal modifiers have colours of their own under "Look".
+- An abyss monster with another modifier that stands in the cloud of Amanamu's Void is no longer taken for Amanamu's.
+- The text of an edge arrow that points up or down stands next to the arrow.
+
 ## 1.0.8
 
 - A monster whose modifiers could not be read at first is marked after all.

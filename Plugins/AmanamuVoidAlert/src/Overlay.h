@@ -1,7 +1,7 @@
-// In-game drawing: a ring and a two-line label on each tracked monster, and an
-// arrow at the screen edge pointing to monsters that are off screen. Sizes follow
-// the font size and the Scale setting; colours say whether the monster is still
-// in its cloud.
+// In-game drawing: a ring and a label on each tracked monster, and an arrow at the
+// screen edge pointing to monsters that are off screen. Sizes follow the font size
+// and the Scale setting. The colour is that of the monster's most important
+// modifier; for Amanamu's Void it says whether the monster is still in its cloud.
 #pragma once
 
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
@@ -20,7 +20,7 @@ struct OverlayStats {
 void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& tracker, OverlayStats& stats);
 
 // Diagnostics window listing what is tracked; `open` is cleared by its close button.
-void DrawDebugWindow(const Tracker& tracker, bool* open, double now);
+void DrawDebugWindow(const Tracker& tracker, const Settings& s, bool* open, double now);
 
 // "Last pass: ..." in the program language (the debug window and the Diagnostics card).
 std::string LastPassText(const TrackerStats& st);

@@ -36,6 +36,9 @@
     <ClInclude Include="src\EdgeMath.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\Kinds.h">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\Settings.h">
       <Filter>src</Filter>
     </ClInclude>

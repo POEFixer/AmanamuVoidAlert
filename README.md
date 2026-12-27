@@ -1,28 +1,42 @@
 # Amanamu Void Alert
 
-Current version: 1.0.8
+Current version: 1.0.9
 
 Requires POE2Fixer 364 or newer.
 
-A POEFixer plugin for Path of Exile 2 abyss encounters. It marks Amanamu's Void monsters, the ones that
-sit in a void cloud, with a ring and a label, and points to them with an arrow at the screen edge when they are
-off screen. The colour tells you at a glance whether the monster is still in its cloud or has left it.
+A POEFixer plugin for Path of Exile 2 abyss encounters. It marks rare monsters that carry an abyss modifier, such as
+Amanamu's Void, Kurgal's Last Gasp or Ulaman's Legion, with a ring and a label, and points to them with an arrow at
+the screen edge when they are off screen. You choose the modifiers. For Amanamu's Void the colour also tells you at
+a glance whether the monster is still in its void cloud or has left it.
 
 ## How to use
 
 1. Install **Amanamu Void Alert** from the **Plugin Manager**, the first tab under POEFixer's **Plugins** tab. It is
    enabled right away, and the Plugin Manager keeps it up to date. The **Enabled** box at the top of the
    plugin's own tab turns it off and on.
-2. Play a map with abyss content. When an Amanamu monster comes within range it gets a ring and the label
-   "AMANAMU VOID" with its cloud state; off screen, an arrow at the screen edge points to it.
-3. Purple (default) means the monster is in its cloud; green means it has left it.
+2. Under **Alert for**, keep the modifiers you want to be told about. All of them are ticked at first.
+3. Play a map with abyss content or go down into the Abyssal Depths. When a monster with a ticked modifier comes
+   within range it gets a ring and the names of its ticked modifiers; off screen, an arrow at the screen edge points
+   to it.
+4. For Amanamu's Void, purple (default) means the monster is in its cloud; green means it has left it.
 
 ## Settings
+
+### Alert for
+- **Lichborn modifiers**: Amanamu's Void, Kurgal's Last Gasp, Ulaman's Legion.
+- **Abyssal modifiers**: Kulemak's Desecration, Bubonic Trail, Crystalline Barrier, Eruption of Souls, Lifestealer
+  Aura, Lithomantic Runes, Meteoric Demise, Shade Walker, Soul Eater, Soul Siphoner, Soulflame Geysers, Undying Will,
+  Unstable Revenants, Volatile Souls.
+- **All** and **None** tick or clear a whole group. A cleared modifier loses its markers at once.
+
+The names are the ones the game shows under a rare monster's name. In the Abyssal Depths, and on a map with the
+modifier "Natural Rare Monsters in Area have 1 extra Abyssal Modifier", every rare monster can carry one, so many
+more are marked there: clear the modifiers you do not need.
 
 ### Detection
 - **Only rare and unique monsters**: ignore normal and magic monsters.
 - **Also find by Amanamu's Void buff**: also track monsters that carry the Amanamu's Void buff, even when their
-  modifier is not readable. Turn it off if other monsters standing in the cloud get marked too.
+  modifiers are not readable. Turn it off if other monsters standing in the cloud get marked too.
 - **Tracking range**: how far from your character a monster is still picked up (game distance units).
 - **Keep when out of range**: how long a monster stays marked after leaving the tracking range.
 - **Forget when gone**: how long the marker stays at the last known spot after the monster disappears.
@@ -32,7 +46,8 @@ off screen. The colour tells you at a glance whether the monster is still in its
   hideouts, or while the game is paused.
 
 ### Marker on the monster
-- **Ring**, **Name and cloud state**, **Show distance** (also on the edge arrow).
+- **Ring**, **Modifier names and cloud state**, **Show distance** (also on the edge arrow). The label names every
+  ticked modifier of the monster; the edge arrow names the first and says how many more there are ("+1").
 - **Ring size**, **Label height** (pixels at Scale 100%).
 
 ### Edge arrow
@@ -40,17 +55,22 @@ off screen. The colour tells you at a glance whether the monster is still in its
 - **Distance from the edge**: raise it if the arrow hides behind the game's own UI.
 
 ### Look
-- Colours for **In its cloud** and **Left its cloud** (each with a sample of the in-game label), **Scale** (rings, arrows and text; also follows the
-  POEFixer font size) and **Opacity**. **Default look** restores them.
+- Colours, each with a sample of the in-game label: **In its cloud** and **Left its cloud** for Amanamu's Void, one
+  each for Kurgal's Last Gasp and Ulaman's Legion, and one for all **Abyssal modifiers**. The ring and the arrow of a
+  monster with several ticked modifiers take the colour of the one listed first.
+- **Scale** (rings, arrows and text; also follows the POEFixer font size) and **Opacity**. **Default look** restores
+  the colours and both.
 
 ### Diagnostics
-Live numbers, **Show the debug window** (a list of tracked monsters with their modifiers and buffs; not saved),
+Live numbers, **Show the debug window** (a list of tracked monsters with their abyss modifiers, and the buffs of
+Amanamu's Void monsters; not saved),
 **Write new finds to the POEFixer log**, and **Forget tracked monsters**.
 
 ## Known limits
 
-- A monster is recognised by the Lightless faction monster modifier and the `abyss_lightless_well` buffs. If a game
-  patch renames them, the plugin needs an update.
+- A monster is recognised by its abyss modifiers, and Amanamu's Void also by the `abyss_lightless_well` buffs. If a
+  game patch renames them or adds new ones, the plugin needs an update.
+- At most 24 monsters are marked at once: those with a Lichborn modifier first, then the nearest.
 - The cloud state comes from the monster's `abyss_lightless_well_immune` buff and is refreshed ten times a
   second.
 - Settings live in `config/AmanamuVoidAlert.json` next to the plugin. An older `config/settings.txt` is read

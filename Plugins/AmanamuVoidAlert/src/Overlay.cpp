@@ -5,9 +5,11 @@
 #include "../../../POEFixer/plugin_sdk/PluginUi.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace AmanamuVoid {
 
@@ -89,6 +91,40 @@ void TextLine(ImDrawList* dl, float fontSize, float centreX, float top, ImVec2 s
     PluginUi::TextOutlined(dl, nullptr, fontSize, ImVec2(x, top), color, text);
 }
 
+struct LabelLine {
+    std::string text;
+    ImU32       color = 0;
+    ImVec2      size;
+};
+
+// The label above a monster, one line per shown modifier in its own colour. Amanamu's Void takes a
+// second line for its cloud state. The distance (empty when switched off) ends the first modifier's text.
+void BuildLabel(std::vector<LabelLine>& lines, const Settings& s, const Tracked& t, KindSet shown,
+                const std::string& dist, float opacity) {
+    lines.clear();
+    for (size_t i = 0; i < kKindCount; ++i) {
+        const Kind kind = static_cast<Kind>(i);
+        if ((shown & Bit(kind)) == 0) continue;
+        const bool first = lines.empty();
+        const ImU32 color = ToU32(s.ColorFor(kind, t.insideCloud), opacity);
+        if (kind == Kind::AmanamusVoid) {   // always the first kind
+            lines.push_back({ KindName(kind), color, {} });
+            const char* state = t.insideCloud ? I18n::Tr("overlay_in_cloud") : I18n::Tr("overlay_out_of_cloud");
+            lines.push_back({ state + dist, color, {} });
+        } else {
+            lines.push_back({ first ? KindName(kind) + dist : std::string(KindName(kind)), color, {} });
+        }
+    }
+}
+
+// The one line at an edge arrow: the first shown modifier, how many more there are, the distance.
+std::string ArrowText(const Tracked& t, Kind first, int others, const std::string& dist) {
+    std::string text = first != Kind::AmanamusVoid ? KindName(first)
+        : t.insideCloud ? I18n::Tr("overlay_arrow_in_cloud") : I18n::Tr("overlay_arrow_out_of_cloud");
+    if (others > 0) text += " +" + Num("%d", others);
+    return text + dist;
+}
+
 } // namespace
 
 void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& tracker, OverlayStats& stats) {
@@ -113,8 +149,12 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
         if (Project(ctx, p.WorldX, p.WorldY, p.WorldZ, ps)) origin = ps;
     }
 
+    std::vector<LabelLine> label;
     for (Tracked& t : tracker.MutableMonsters()) {
-        const ImU32 color = ToU32(t.insideCloud ? s.insideColor : s.outsideColor, opacity);
+        const KindSet shown = s.Shown(t.mods, t.byBuff);
+        if (shown == 0) continue;
+        const Kind first = static_cast<Kind>(std::countr_zero(shown));
+        const ImU32 color = ToU32(s.ColorFor(first, t.insideCloud), opacity);
         Vec2 body;
         const bool visible = Project(ctx, t.x, t.y, t.z - t.height * 0.5f, body);
         const std::string dist = s.showDistance ? "  " + Num("%.0f", t.distance) : std::string();
@@ -131,15 +171,17 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
                 dl->AddCircle(c, r, color, 0, th, ImDrawFlags_StrokeCenter);
             }
             if (s.drawLabels) {
-                const std::string line2 =
-                    std::string(t.insideCloud ? I18n::Tr("overlay_in_cloud") : I18n::Tr("overlay_out_of_cloud")) + dist;
-                const char* line1 = I18n::Tr("marker_title");
-                const ImVec2 s1 = TextSize(fontSize, line1);
-                const ImVec2 s2 = TextSize(fontSize, line2.c_str());
-                const float height = s1.y + s2.y;
-                const float top = ClampBlockTop(c.y - s.labelOffset * k - height, height, h, kScreenPad);
-                TextLine(dl, fontSize, c.x, top, s1, w, color, line1);
-                TextLine(dl, fontSize, c.x, top + s1.y, s2, w, color, line2.c_str());
+                BuildLabel(label, s, t, shown, dist, opacity);
+                float height = 0.0f;
+                for (LabelLine& line : label) {
+                    line.size = TextSize(fontSize, line.text.c_str());
+                    height += line.size.y;
+                }
+                float top = ClampBlockTop(c.y - s.labelOffset * k - height, height, h, kScreenPad);
+                for (const LabelLine& line : label) {
+                    TextLine(dl, fontSize, c.x, top, line.size, w, line.color, line.text.c_str());
+                    top += line.size.y;
+                }
             }
         }
 
@@ -149,10 +191,11 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
             const Vec2 pos = ClampToScreenEdge(origin, dir, w, h, std::max(s.arrowEdgeMargin * k, size * 1.5f));
             DrawArrow(dl, Vec2{ std::floor(pos.x + 0.5f), std::floor(pos.y + 0.5f) }, dir, size, color, edge);
 
-            const std::string text = std::string(t.insideCloud ? I18n::Tr("overlay_arrow_in_cloud")
-                                                               : I18n::Tr("overlay_arrow_out_of_cloud")) + dist;
+            const std::string text = ArrowText(t, first, std::popcount(shown) - 1, dist);
             const ImVec2 ts = TextSize(fontSize, text.c_str());
-            const float back = size * 1.1f + std::max(ts.x, ts.y) * 0.55f;
+            // Behind the arrow by what the text's box reaches along its direction: a long name stays
+            // close to an arrow that points up or down.
+            const float back = size * 1.1f + (std::fabs(dir.x) * ts.x + std::fabs(dir.y) * ts.y) * 0.55f;
             const float top = ClampBlockTop(pos.y - dir.y * back - ts.y * 0.5f, ts.y, h, kScreenPad);
             TextLine(dl, fontSize, pos.x - dir.x * back, top, ts, w, color, text.c_str());
             if (!visible) ++stats.drawn;
@@ -161,7 +204,7 @@ void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, Tracker& trac
     stats.lastFrameUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
 }
 
-void DrawDebugWindow(const Tracker& tracker, bool* open, double now) {
+void DrawDebugWindow(const Tracker& tracker, const Settings& s, bool* open, double now) {
     const float fs = ImGui::GetFontSize();
     ImGui::SetNextWindowSize(ImVec2(fs * 52.0f, fs * 26.0f), ImGuiCond_FirstUseEver);
     const std::string title = std::string(I18n::Tr("debug_title")) + "###amanamu_void_debug";
@@ -195,10 +238,11 @@ void DrawDebugWindow(const Tracker& tracker, bool* open, double now) {
             ImGui::TableNextColumn();
             ImGui::Text("%u", t.id);
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(t.insideCloud ? I18n::Tr("debug_inside") : I18n::Tr("debug_outside"));
+            const bool hasCloud = (s.Shown(t.mods, t.byBuff) & Bit(Kind::AmanamusVoid)) != 0;
+            ImGui::TextUnformatted(!hasCloud ? "-" : t.insideCloud ? I18n::Tr("debug_inside") : I18n::Tr("debug_outside"));
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(t.byMod && t.byBuff ? I18n::Tr("debug_found_both")
-                                   : (t.byMod ? I18n::Tr("debug_found_mod") : I18n::Tr("debug_found_buff")));
+            ImGui::TextUnformatted(t.mods != 0 && t.byBuff ? I18n::Tr("debug_found_both")
+                                   : (t.mods != 0 ? I18n::Tr("debug_found_mod") : I18n::Tr("debug_found_buff")));
             ImGui::TableNextColumn();
             ImGui::Text("%.0f", t.distance);
             ImGui::TableNextColumn();

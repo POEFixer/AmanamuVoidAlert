@@ -43,6 +43,21 @@ void ReadColor(const json& j, const char* key, Color4& c) {
     c = Color4{ v[0], v[1], v[2], v[3] };
 }
 
+json ColorJson(const Color4& c) { return json::array({ c.r, c.g, c.b, c.a }); }
+
+// "alertFor": { "<kind key>": true|false }. A kind the file does not name keeps its default, so one
+// that a later version adds starts switched on.
+void ReadKinds(const json& j, const char* key, KindSet& kinds) {
+    const auto group = j.find(key);
+    if (group == j.end() || !group->is_object()) return;
+    for (size_t i = 0; i < kKindCount; ++i) {
+        const KindSet bit = Bit(static_cast<Kind>(i));
+        bool on = (kinds & bit) != 0;
+        ReadBool(*group, SettingsKey(static_cast<Kind>(i)), on);
+        kinds = on ? kinds | bit : kinds & ~bit;
+    }
+}
+
 bool ParseFloat(std::string_view s, float& out) {
     while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
     while (!s.empty() && (s.back() == ' ' || s.back() == '\r')) s.remove_suffix(1);
@@ -57,6 +72,7 @@ bool ParseFloat(std::string_view s, float& out) {
 
 void Settings::Clamp() {
     const Settings d;
+    alertFor &= kAllKinds;
     maxDistance = ClampF(maxDistance, Limits::kDistanceMin, Limits::kDistanceMax, d.maxDistance);
     keepOutOfRangeSeconds = ClampF(keepOutOfRangeSeconds, Limits::kKeepMin, Limits::kKeepMax, d.keepOutOfRangeSeconds);
     forgetVanishedSeconds = ClampF(forgetVanishedSeconds, Limits::kVanishMin, Limits::kVanishMax, d.forgetVanishedSeconds);
@@ -65,7 +81,7 @@ void Settings::Clamp() {
     arrowEdgeMargin = ClampF(arrowEdgeMargin, Limits::kMarginMin, Limits::kMarginMax, d.arrowEdgeMargin);
     scale = ClampF(scale, Limits::kScaleMin, Limits::kScaleMax, d.scale);
     opacity = ClampF(opacity, Limits::kOpacityMin, Limits::kOpacityMax, d.opacity);
-    for (Color4* c : { &insideColor, &outsideColor })
+    for (Color4* c : { &insideColor, &outsideColor, &kurgalColor, &ulamanColor, &abyssalColor })
         *c = Color4{ Clamp01(c->r), Clamp01(c->g), Clamp01(c->b), Clamp01(c->a) };
 }
 
@@ -73,6 +89,7 @@ bool ParseJson(const std::string& text, Settings& out) {
     json j = json::parse(text, nullptr, /*allow_exceptions=*/false, /*ignore_comments=*/true);
     if (j.is_discarded() || !j.is_object()) return false;
     Settings s;
+    ReadKinds(j, "alertFor", s.alertFor);
     ReadBool(j, "onlyRareOrUnique", s.onlyRareOrUnique);
     ReadBool(j, "detectByBuff", s.detectByBuff);
     ReadFloat(j, "maxDistance", s.maxDistance);
@@ -90,6 +107,9 @@ bool ParseJson(const std::string& text, Settings& out) {
     ReadFloat(j, "arrowEdgeMargin", s.arrowEdgeMargin);
     ReadColor(j, "insideColor", s.insideColor);
     ReadColor(j, "outsideColor", s.outsideColor);
+    ReadColor(j, "kurgalColor", s.kurgalColor);
+    ReadColor(j, "ulamanColor", s.ulamanColor);
+    ReadColor(j, "abyssalColor", s.abyssalColor);
     ReadFloat(j, "scale", s.scale);
     ReadFloat(j, "opacity", s.opacity);
     ReadBool(j, "logDetections", s.logDetections);
@@ -138,6 +158,10 @@ bool ParseLegacy(const std::string& text, Settings& out) {
 std::string ToJson(const Settings& s) {
     json j;
     j["version"] = 1;
+    for (size_t i = 0; i < kKindCount; ++i) {
+        const Kind kind = static_cast<Kind>(i);
+        j["alertFor"][SettingsKey(kind)] = s.AlertsFor(kind);
+    }
     j["onlyRareOrUnique"] = s.onlyRareOrUnique;
     j["detectByBuff"] = s.detectByBuff;
     j["maxDistance"] = s.maxDistance;
@@ -153,8 +177,11 @@ std::string ToJson(const Settings& s) {
     j["drawArrows"] = s.drawArrows;
     j["arrowWhenOnScreen"] = s.arrowWhenOnScreen;
     j["arrowEdgeMargin"] = s.arrowEdgeMargin;
-    j["insideColor"] = { s.insideColor.r, s.insideColor.g, s.insideColor.b, s.insideColor.a };
-    j["outsideColor"] = { s.outsideColor.r, s.outsideColor.g, s.outsideColor.b, s.outsideColor.a };
+    j["insideColor"] = ColorJson(s.insideColor);
+    j["outsideColor"] = ColorJson(s.outsideColor);
+    j["kurgalColor"] = ColorJson(s.kurgalColor);
+    j["ulamanColor"] = ColorJson(s.ulamanColor);
+    j["abyssalColor"] = ColorJson(s.abyssalColor);
     j["scale"] = s.scale;
     j["opacity"] = s.opacity;
     j["logDetections"] = s.logDetections;

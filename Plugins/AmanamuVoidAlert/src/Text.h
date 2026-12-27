@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
+#include "Kinds.h"
 #include "TextUtil.h"
 
 #include <sal.h>
@@ -25,5 +26,8 @@ inline std::string Num(_In_z_ _Printf_format_string_ const char* format, ...) {
     va_end(args);
     return buf;
 }
+
+// The game's own name of a modifier ("Kurgal's Last Gasp"): the keys "mod_..." of lang/en.json.
+inline const char* KindName(Kind kind) { return I18n::Tr(Info(kind).textKey); }
 
 } // namespace AmanamuVoid

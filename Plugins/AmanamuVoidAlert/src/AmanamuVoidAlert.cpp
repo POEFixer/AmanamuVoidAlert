@@ -1,6 +1,6 @@
-// Amanamu Void Alert: marks Amanamu's Void abyss monsters with a ring,
-// a label and an edge arrow whose colour shows whether the monster is still in
-// its void cloud.
+// Amanamu Void Alert: marks rare monsters that carry one of the chosen abyss
+// modifiers (Kinds.h) with a ring, a label and an edge arrow. For Amanamu's Void
+// the colour also shows whether the monster is still in its void cloud.
 //
 // Originally created by 1k4ru5g3 (https://github.com/1k4ru5g3/AmanamuVoidAlertPlugin).
 // Maintained by POEFixer since October 2026.
@@ -32,9 +32,9 @@
 POEFIXER_PLUGIN_INFO(
     "AmanamuVoidAlert",
     "Amanamu Void Alert",
-    "1.0.8",
+    "1.0.9",
     "1k4ru5g3, POEFixer",
-    "Marks Amanamu's Void abyss monsters with a ring, a label and an edge arrow whose colour shows whether the monster is still in its void cloud.")
+    "Marks rare monsters that carry an abyss modifier you chose, such as Amanamu's Void with its cloud state, with a ring, a label and an edge arrow.")
 
 namespace {
 
@@ -78,7 +78,7 @@ public:
                             (m_Settings.hideWhenMenuVisible && c.Game.IsMenuVisible());
         if (hidden) m_OverlayStats = OverlayStats{};
         else DrawOverlay(c, m_Settings, m_Tracker, m_OverlayStats);
-        if (m_ShowDebugWindow) DrawDebugWindow(m_Tracker, &m_ShowDebugWindow, now);
+        if (m_ShowDebugWindow) DrawDebugWindow(m_Tracker, m_Settings, &m_ShowDebugWindow, now);
     }
 
     void DrawSettings() override {

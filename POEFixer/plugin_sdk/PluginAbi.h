@@ -1109,6 +1109,9 @@ typedef struct {
 
 // Item prices from the host's price database. lookup_price returns 1 when the name has a price;
 // chaos / divine / exalt are the same price in three currencies.
+#define PSDK_PRICE_SOURCE_UNKNOWN   0   // HostAbi::get_prices_origin
+#define PSDK_PRICE_SOURCE_POE_NINJA 1
+#define PSDK_PRICE_SOURCE_POE2SCOUT 2
 typedef struct { int32_t found; float chaos; float divine; float exalt; char category[32]; } PriceResultAbi;
 typedef struct { int32_t loaded; int32_t total_items; float divine_in_chaos;
                  float exalted_in_chaos; int32_t cats_ok, cats_pending, cats_failed; } PriceStatusAbi;
@@ -1186,8 +1189,8 @@ typedef struct {
                                 //   reward map); since 1.0 it reads 0 on every node: never rely on it
     uint32_t  flags;            // RECORD: raw type / icon byte, no progress flags: that is map_state
     int32_t   biome;            // UISTATE: EndGameMapBiomes _rid (9 = Breach Stronghold)
-    int32_t   map_state;        // UISTATE: low 2 bits are the state, 0 unavailable, 1 available,
-                                //   2 completed + available, 3 completed + unavailable; mask off the rest
+    int32_t   map_state;        // UISTATE: low 2 bits are the state, 0 closed, 1 open, 2 failed
+                                //   (entered, not completed), 3 completed; mask off the rest
     char      name[64];         // NAME: UTF-8 display name; "" when unresolved
 } AtlasNodeAbi;
 
@@ -1702,6 +1705,14 @@ typedef struct HostAbi {
     // does not trust); -2 as read_item_listing. A faulting cb ends the walk; the visits before it are
     // counted.
     int32_t (*enumerate_unveil_options)(PsdkUnveilOptionVisitorFn cb, void* userdata);
+
+    // Which prices lookup_price answers from (desktop 429+): returns their source (PSDK_PRICE_SOURCE_*) and
+    // writes their league into league (may be NULL): the exact name the source gives it, UTF-8, such as
+    // "HC Conquerors of Wraeclast", at most 128 bytes and the NUL; "" while no league is known or when it
+    // does not fit. The source can differ from the one selected in the program: when that site does not
+    // answer, the other one's prices are loaded. While nothing is loaded (PriceStatusAbi::loaded) both are
+    // the selected ones. Any change moves get_prices_revision. Any thread.
+    int32_t (*get_prices_origin)(char* league, int32_t league_size);
 } HostAbi;
 
 #ifdef __cplusplus

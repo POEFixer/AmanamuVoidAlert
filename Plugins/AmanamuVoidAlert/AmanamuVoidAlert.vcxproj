@@ -111,6 +111,7 @@
   <ItemGroup>
     <ClInclude Include="src\AtomicFile.h" />
     <ClInclude Include="src\EdgeMath.h" />
+    <ClInclude Include="src\Kinds.h" />
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\Tracker.h" />
     <ClInclude Include="src\Overlay.h" />
