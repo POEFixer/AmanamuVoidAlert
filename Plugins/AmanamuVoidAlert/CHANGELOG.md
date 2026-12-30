@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.
+
 ## 1.0.9
 
 - Choose which rare monsters are marked: "Alert for" lists every abyss modifier, the three Lichborn ones (Amanamu's Void, Kurgal's Last Gasp, Ulaman's Legion) and the fourteen Abyssal ones. All are ticked at first.

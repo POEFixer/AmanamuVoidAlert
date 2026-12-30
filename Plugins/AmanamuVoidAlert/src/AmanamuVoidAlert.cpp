@@ -32,7 +32,7 @@
 POEFIXER_PLUGIN_INFO(
     "AmanamuVoidAlert",
     "Amanamu Void Alert",
-    "1.0.9",
+    "1.1.0",
     "1k4ru5g3, POEFixer",
     "Marks rare monsters that carry an abyss modifier you chose, such as Amanamu's Void with its cloud state, with a ring, a label and an edge arrow.")
 
